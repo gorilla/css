@@ -109,3 +109,22 @@ func TestPreprocess(t *testing.T) {
 		}
 	}
 }
+
+func TestTokenString(t *testing.T) {
+	tokShort := &Token{Type: TokenIdent, Value: "abc", Line: 1, Column: 2}
+	expectedShort := `IDENT (line: 1, column: 2): "abc"`
+	if tokShort.String() != expectedShort {
+		t.Errorf("got %q, want %q", tokShort.String(), expectedShort)
+	}
+
+	tokLong := &Token{Type: TokenString, Value: "0123456789extra", Line: 2, Column: 5}
+	expectedLong := `STRING (line: 2, column: 5): "0123456789"...`
+	if tokLong.String() != expectedLong {
+		t.Errorf("got %q, want %q", tokLong.String(), expectedLong)
+	}
+
+	if TokenEOF.String() != "EOF" {
+		t.Errorf("got %q, want %q", TokenEOF.String(), "EOF")
+	}
+}
+

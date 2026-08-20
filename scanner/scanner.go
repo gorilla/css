@@ -124,7 +124,7 @@ var macros = map[string]string{
 	// Skip quotation mark \0022 = `[\u0021\u0023-\u007e]`
 	// Skip apostrophe \u0027 = `[\u0021\u0023-\u0026\u0028-\u007e]`
 	// Skip reverse solidus \u005c = `[\u0021\u0023-\u0026\u0028-\u005b\u005d\u007e]`
-	// Finally, the left square bracket (\u005b) and right (\u005d) needs escaping themselves
+	// Finally, the left square bracket (\u005b) and right (\u005d) need escaping themselves
 	"urlchar": "[\u0021\u0023-\u0026\u0028-\\\u005b\\\u005d-\u007E]|{nonascii}|{escape}",
 }
 
