@@ -72,6 +72,13 @@ func TestMatchers(t *testing.T) {
 	checkMatch("{", TokenChar, "{")
 	checkMatch("\uFEFF", TokenBOM, "\uFEFF")
 	checkMatch(`╯︵┻━┻"stuff"`, TokenIdent, "╯︵┻━┻", TokenString, `"stuff"`)
+	// Escaped code points, including a reverse solidus at EOF.
+	checkMatch(`\61bcd`, TokenIdent, `\61bcd`)
+	checkMatch(`\*foo`, TokenIdent, `\*foo`)
+	checkMatch(`foo\ bar`, TokenIdent, `foo\ bar`)
+	checkMatch(`\`, TokenIdent, `\`)
+	checkMatch(`foo\`, TokenIdent, `foo\`)
+	checkMatch(`#\`, TokenHash, `#\`)
 }
 
 func TestPreprocess(t *testing.T) {
