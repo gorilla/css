@@ -109,7 +109,9 @@ var macros = map[string]string{
 	"nmstart":    `[a-zA-Z_]|{nonascii}|{escape}`,
 	"nonascii":   "[\u0080-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]",
 	"unicode":    `\\[0-9a-fA-F]{1,6}{wc}?`,
-	"escape":     "{unicode}|\\\\[\u0020-\u007E\u0080-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]",
+	// Trailing reverse solidus at EOF is a valid escape (CSS Syntax 3:
+	// consume-an-escaped-code-point returns U+FFFD).
+	"escape": "{unicode}|\\\\[\u0020-\u007E\u0080-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]|\\\\$",
 	"nmchar":     `[a-zA-Z0-9_-]|{nonascii}|{escape}`,
 	"num":        `[0-9]*\.[0-9]+|[0-9]+`,
 	"string":     `"(?:{stringchar}|')*"|'(?:{stringchar}|")*'`,
