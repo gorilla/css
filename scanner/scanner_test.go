@@ -74,6 +74,71 @@ func TestMatchers(t *testing.T) {
 	checkMatch(`╯︵┻━┻"stuff"`, TokenIdent, "╯︵┻━┻", TokenString, `"stuff"`)
 }
 
+func TestBadString(t *testing.T) {
+	checkMatch := func(s string, ttList ...interface{}) {
+		t.Helper()
+		scanner := New(s)
+
+		i := 0
+		for i < len(ttList) {
+			tt := ttList[i].(tokenType)
+			tVal := ttList[i+1].(string)
+			if tok := scanner.Next(); tok.Type != tt || tok.Value != tVal {
+				t.Errorf("%q: got %v, want %s %q", s, tok, tt, tVal)
+			}
+			i += 2
+		}
+
+		if tok := scanner.Next(); tok.Type != TokenEOF {
+			t.Errorf("%q: missing EOF, got %+v", s, tok)
+		}
+		// Scanner.err must not stay latched on a bad string.
+		if tok := scanner.Next(); tok.Type != TokenEOF {
+			t.Errorf("%q: Next after EOF got %+v", s, tok)
+		}
+	}
+
+	// Apostrophe starts a string; emit BAD-STRING and keep going (issue #12).
+	checkMatch(`@mspfa title 56 56 Who's this d****e?; .foo{}`,
+		TokenAtKeyword, "@mspfa",
+		TokenS, " ",
+		TokenIdent, "title",
+		TokenS, " ",
+		TokenNumber, "56",
+		TokenS, " ",
+		TokenNumber, "56",
+		TokenS, " ",
+		TokenIdent, "Who",
+		TokenBadString, `'s this d****e?; .foo{}`,
+	)
+
+	// Unescaped newline ends the bad string; later rules still tokenize.
+	checkMatch("\"unclosed\n.foo{}",
+		TokenBadString, `"unclosed`,
+		TokenS, "\n",
+		TokenChar, ".",
+		TokenIdent, "foo",
+		TokenChar, "{",
+		TokenChar, "}",
+	)
+	checkMatch("'unclosed\n.bar{color:red}",
+		TokenBadString, `'unclosed`,
+		TokenS, "\n",
+		TokenChar, ".",
+		TokenIdent, "bar",
+		TokenChar, "{",
+		TokenIdent, "color",
+		TokenChar, ":",
+		TokenIdent, "red",
+		TokenChar, "}",
+	)
+
+	// Unclosed quote at EOF.
+	checkMatch(`"unclosed`, TokenBadString, `"unclosed`)
+	checkMatch(`'unclosed`, TokenBadString, `'unclosed`)
+	checkMatch(`"`, TokenBadString, `"`)
+}
+
 func TestPreprocess(t *testing.T) {
 	tcs := []struct{ desc, input, expected string }{
 		{

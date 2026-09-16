@@ -67,6 +67,7 @@ const (
 	TokenSubstringMatch
 	TokenChar
 	TokenBOM
+	TokenBadString
 )
 
 // tokenNames maps tokenType's to their names. Used for conversion to string.
@@ -94,6 +95,7 @@ var tokenNames = map[tokenType]string{
 	TokenSubstringMatch: "SUBSTRINGMATCH",
 	TokenChar:           "CHAR",
 	TokenBOM:            "BOM",
+	TokenBadString:      "BAD-STRING",
 }
 
 // Macros and productions -----------------------------------------------------
@@ -217,7 +219,8 @@ type Scanner struct {
 // At the end of the input the token type is TokenEOF.
 //
 // If the input can't be tokenized the token type is TokenError. This occurs
-// in case of unclosed quotation marks or comments.
+// in case of unclosed comments. Unclosed quotes emit TokenBadString and
+// scanning continues.
 func (s *Scanner) Next() *Token {
 	if s.err != nil {
 		return s.err
@@ -262,14 +265,9 @@ func (s *Scanner) Next() *Token {
 		// More common chars.
 		return s.emitSimple(TokenChar, string(input[0]))
 	case '"', '\'':
-		// String or error.
-		match := matchers[TokenString].FindString(input)
-		if match != "" {
-			return s.emitToken(TokenString, match)
-		}
-
-		s.err = &Token{TokenError, "unclosed quotation mark", s.row, s.col}
-		return s.err
+		// STRING, or BAD-STRING if the quotes never close (newline or EOF).
+		tok, v := scanQuoted(input)
+		return s.emitToken(tok, v)
 	case '/':
 		// Comment, error or Char.
 		if len(input) > 1 && input[1] == '*' {
@@ -307,13 +305,39 @@ func (s *Scanner) Next() *Token {
 			return s.emitToken(token, match)
 		}
 	}
-	// We already handled unclosed quotation marks and comments,
-	// so this can only be a Char.
+	// We already handled quotes and unclosed comments, so this can only be a Char.
 	r, width := utf8.DecodeRuneInString(input)
 	token := &Token{TokenChar, string(r), s.row, s.col}
 	s.col += width
 	s.pos += width
 	return token
+}
+
+// scanQuoted consumes a CSS string starting at input[0] ('"' or '\'').
+//
+// A matching unescaped quote yields TokenString. An unescaped newline or EOF
+// yields TokenBadString; the newline is reconsumed so scanning can continue.
+func scanQuoted(input string) (tokenType, string) {
+	quote := input[0]
+	i := 1
+	for i < len(input) {
+		switch input[i] {
+		case '\\':
+			i++
+			if i < len(input) {
+				_, w := utf8.DecodeRuneInString(input[i:])
+				i += w
+			}
+		case '\n':
+			return TokenBadString, input[:i]
+		default:
+			if input[i] == quote {
+				return TokenString, input[:i+1]
+			}
+			i++
+		}
+	}
+	return TokenBadString, input[:i]
 }
 
 // updatePosition updates input coordinates based on the consumed text.
