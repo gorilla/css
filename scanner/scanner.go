@@ -7,6 +7,7 @@ package scanner
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -331,7 +332,7 @@ func (s *Scanner) updatePosition(text string) {
 
 // emitToken returns a Token for the string v and updates the scanner position.
 func (s *Scanner) emitToken(t tokenType, v string) *Token {
-	token := &Token{t, v, s.row, s.col}
+	token := &Token{t, unescapeToken(t, v), s.row, s.col}
 	s.updatePosition(v)
 	return token
 }
@@ -341,10 +342,88 @@ func (s *Scanner) emitToken(t tokenType, v string) *Token {
 //
 // The string is known to have only ASCII characters and to not have a newline.
 func (s *Scanner) emitSimple(t tokenType, v string) *Token {
-	token := &Token{t, v, s.row, s.col}
+	token := &Token{t, unescapeToken(t, v), s.row, s.col}
 	s.col += len(v)
 	s.pos += len(v)
 	return token
+}
+
+func unescapeToken(t tokenType, v string) string {
+	switch t {
+	case TokenIdent, TokenAtKeyword, TokenString, TokenHash, TokenURI, TokenFunction, TokenDimension:
+		return unescape(v, t == TokenString || t == TokenURI)
+	default:
+		return v
+	}
+}
+
+func isCSSHexDigit(r rune) bool {
+	return (r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')
+}
+
+func isCSSWhitespace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f'
+}
+
+func isSurrogate(r rune) bool {
+	return r >= 0xD800 && r <= 0xDFFF
+}
+
+// unescape applies CSS Syntax "consume an escaped code point" to token text.
+// stringLike treats a reverse solidus followed by a newline as a line continuation.
+func unescape(s string, stringLike bool) string {
+	if !strings.ContainsRune(s, '\\') {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	i := 0
+	for i < len(s) {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		if r != '\\' {
+			b.WriteRune(r)
+			i += w
+			continue
+		}
+		i += w
+		if i >= len(s) {
+			b.WriteRune('\uFFFD')
+			continue
+		}
+		r, w = utf8.DecodeRuneInString(s[i:])
+		if stringLike && (r == '\n' || r == '\r' || r == '\f') {
+			i += w
+			continue
+		}
+		if isCSSHexDigit(r) {
+			start := i
+			n := 0
+			for n < 6 && i < len(s) {
+				hr, hw := utf8.DecodeRuneInString(s[i:])
+				if !isCSSHexDigit(hr) {
+					break
+				}
+				i += hw
+				n++
+			}
+			val, err := strconv.ParseUint(s[start:i], 16, 32)
+			if i < len(s) {
+				wr, ww := utf8.DecodeRuneInString(s[i:])
+				if isCSSWhitespace(wr) {
+					i += ww
+				}
+			}
+			cp := rune(val)
+			if err != nil || val == 0 || val > 0x10FFFF || isSurrogate(cp) {
+				cp = '\uFFFD'
+			}
+			b.WriteRune(cp)
+			continue
+		}
+		b.WriteRune(r)
+		i += w
+	}
+	return b.String()
 }
 
 // emitPrefixOrChar returns a Token for type t if the current position
